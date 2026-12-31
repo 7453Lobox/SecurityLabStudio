@@ -47,6 +47,7 @@ export default function App() {
   const [motorUrl, setMotorUrlState] = useState<string>(getMotorUrl());
   const timers = useRef<number[]>([]);
   const motor = useRef<MotorClient | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   function onEvent(ev: EngineEvent) {
     if (ev.type === 'step.status') {
@@ -260,6 +261,24 @@ export default function App() {
     }
   }
 
+  // Sube un .cap/.hc22000 desde el navegador al motor y lo crackea.
+  async function uploadCaptureFile(file: File) {
+    if (!online || !motor.current) return;
+    setCrack(null);
+    setPassword(null);
+    emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'crack', level: 'info',
+           text: `Subiendo ${file.name} (${Math.round(file.size / 1024)} KB)…` });
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    }
+    const dataB64 = btoa(bin);
+    motor.current.send({ v: 1, type: 'cmd.uploadCapture', ts: Date.now(), name: file.name, dataB64 });
+  }
+
   // Al conectar con el motor, pregunta por hashcat y las interfaces WiFi.
   useEffect(() => {
     if (motorStatus === 'online') {
@@ -300,14 +319,22 @@ export default function App() {
           <span
             className={cn(
               'ml-auto flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold',
-              motorStatus === 'online'
-                ? 'border-ink/30 bg-ink/10 text-ink'
-                : 'border-border bg-muted text-secondary',
+              motorStatus !== 'online'
+                ? 'border-border bg-muted text-secondary'
+                : ifacesSimulated
+                ? 'border-warning-ink/40 bg-warning-ink/10 text-warning-ink'
+                : 'border-ink/30 bg-ink/10 text-ink',
             )}
             title={motorUrl}
           >
-            <span className={cn('h-1.5 w-1.5 rounded-full', motorStatus === 'online' ? 'bg-ink' : 'bg-secondary')} />
-            {motorStatus === 'online' ? 'Motor conectado' : motorStatus === 'connecting' ? 'Buscando motor…' : 'Simulación local'}
+            <span className={cn('h-1.5 w-1.5 rounded-full',
+              motorStatus !== 'online' ? 'bg-secondary' : ifacesSimulated ? 'bg-warning-ink' : 'bg-ink')} />
+            {motorStatus === 'online'
+              ? (ifacesSimulated ? 'Motor demo' : 'Motor REAL')
+              : motorStatus === 'connecting' ? 'Buscando motor…' : 'Sin motor'}
+            {motorStatus === 'online' && (
+              <span className="font-mono font-normal opacity-70">{motorUrl.replace('ws://', '')}</span>
+            )}
           </span>
           <button
             onClick={changeMotor}
@@ -430,8 +457,22 @@ export default function App() {
                     Elegir…
                   </button>
                   <span className="mx-1 h-4 w-px bg-border" />
-                  <button onClick={pickCapture} disabled={!online || running} title={online ? 'Abrir un .cap/.hc22000 y crackear' : 'Requiere un motor conectado'} className="flex items-center gap-1 rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
+                  <button onClick={pickCapture} disabled={!online || running} title={online ? 'Abrir un .cap/.hc22000 del equipo del motor y crackear' : 'Requiere un motor conectado'} className="flex items-center gap-1 rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
                     <Icon name="Handshake" className="h-3.5 w-3.5" /> Abrir captura y crackear…
+                  </button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".cap,.pcap,.pcapng,.hc22000,.22000,.hccapx"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = '';
+                      if (f) void uploadCaptureFile(f);
+                    }}
+                  />
+                  <button onClick={() => fileRef.current?.click()} disabled={!online || running} title={online ? 'Sube un .cap/.hc22000 desde este equipo y crackéalo' : 'Requiere un motor conectado'} className="flex items-center gap-1 rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
+                    <Icon name="Upload" className="h-3.5 w-3.5" /> Subir handshake y crackear…
                   </button>
                   <span
                     className={cn('ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold',

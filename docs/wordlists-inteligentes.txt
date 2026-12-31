@@ -1,0 +1,179 @@
+===============================================================================
+  WORDLISTS INTELIGENTES — cómo generar combinaciones automáticas
+  Security Lab Studio · material de estudio
+  Uso exclusivo sobre REDES Y EQUIPOS PROPIOS o con autorización por escrito.
+===============================================================================
+
+QUÉ ES "INTELIGENTE" (y por qué PassFab/4WinKey no es magia)
+-------------------------------------------------------------------------------
+Herramientas comerciales tipo PassFab 4WinKey, Passware, Hashcat, etc. NO
+"adivinan" la contraseña. Lo que hacen es PROBAR MUCHAS candidatas muy rápido.
+La parte "inteligente" está en CÓMO fabrican esas candidatas:
+
+  1) Parten de un diccionario base (palabras reales que la gente usa).
+  2) Le aplican REGLAS de mutación (mayúsculas, números al final, leet, etc.).
+  3) A veces COMBINAN dos palabras, o rellenan un PATRÓN (máscara).
+  4) Priorizan lo más probable primero (nombres, años, "123", "!", etc.).
+
+Una contraseña como  Primavera2024!  no sale de fuerza bruta pura: sale de la
+palabra "primavera" + regla "primera en mayúscula" + "año" + "símbolo". Eso es
+exactamente lo que vamos a aprender a generar.
+
+Hay 2 grandes familias:
+  A) Diccionario + REGLAS   -> mutar palabras existentes (lo más rentable).
+  B) MÁSCARAS               -> fuerza bruta guiada por un patrón conocido.
+Y un extra muy potente:
+  C) Diccionarios DIRIGIDOS -> hechos a medida de la víctima/objetivo (OSINT).
+
+
+-------------------------------------------------------------------------------
+0) EL DICCIONARIO BASE: rockyou.txt
+-------------------------------------------------------------------------------
+Es la lista más famosa: 14,3 millones de contraseñas reales filtradas en 2009.
+Ya la tienes descargada en el proyecto:
+
+    wordlists/rockyou.txt          (134 MB, ~14.3M líneas)
+
+En Kali ya viene incluida (comprimida):
+    /usr/share/wordlists/rockyou.txt.gz
+    # descomprimir:
+    sudo gunzip -k /usr/share/wordlists/rockyou.txt.gz
+
+Para WiFi WPA2, OJO: el PIN mínimo son 8 caracteres. Filtra las cortas para no
+perder tiempo (hashcat las descarta solo, pero así el diccionario pesa menos):
+
+    awk 'length($0) >= 8' wordlists/rockyou.txt > wordlists/rockyou8.txt
+
+
+-------------------------------------------------------------------------------
+A) DICCIONARIO + REGLAS  (la técnica estrella: hashcat rules)
+-------------------------------------------------------------------------------
+Una "regla" es una micro-instrucción que transforma cada palabra. hashcat trae
+juegos de reglas ya hechos en  /usr/share/hashcat/rules/  :
+
+    best64.rule        -> 64 mutaciones más rentables (empieza por aquí)
+    rockyou-30000.rule -> 30.000 reglas (muy exhaustivo, mucho más lento)
+    d3ad0ne.rule, dive.rule, T0XlC.rule ... -> más agresivas
+
+Cómo se usa (modo 22000 = WPA/WPA2 con el .hc22000 que genera la app):
+
+    hashcat -m 22000 captura.hc22000 wordlists/rockyou.txt -r /usr/share/hashcat/rules/best64.rule
+
+Qué hace best64 con la palabra "casa":
+    casa  Casa  CASA  casa1  casa123  casa!  Casa2024  asac (invertida)  c4s4 ...
+De UNA palabra salen 64 candidatas. De 14M palabras -> ~900M candidatas, sin
+ocupar disco (se generan al vuelo). ESO es la "combinación automática".
+
+Sintaxis de reglas (por si quieres crear las tuyas, un archivo .rule, 1 por línea):
+    :        no cambia nada (deja la palabra tal cual)
+    l        todo a minúsculas          u   todo a MAYÚSCULAS
+    c        Capitaliza (1ª mayús)      t   invierte mayús/minús
+    $1       añade "1" al final         $!  añade "!" al final
+    ^0       añade "0" al principio
+    r        invierte la palabra (casa->asac)
+    sa@      sustituye a->@ (leet)      se3  e->3     so0  o->0     si1  i->1
+    d        duplica (casa->casacasa)
+
+Ejemplo de regla "humana" (archivo mis-reglas.rule):
+    c $2 $0 $2 $4        ->  Casa2024
+    c sa@ se3            ->  C@s3
+    c $!                 ->  Casa!
+
+    hashcat -m 22000 captura.hc22000 wordlists/rockyou.txt -r mis-reglas.rule
+
+
+-------------------------------------------------------------------------------
+B) MÁSCARAS  (fuerza bruta GUIADA — cuando conoces el PATRÓN)
+-------------------------------------------------------------------------------
+Si sabes la "forma" de la clave (ej. muchas claves de router son 8 dígitos, o
+Nombre+4 números), una máscara prueba SOLO ese patrón. Es fuerza bruta, pero
+acotada, así que es MUCHO más rápida que probar todo.
+
+Conjuntos de caracteres integrados:
+    ?l = a-z    ?u = A-Z    ?d = 0-9    ?s = símbolos    ?a = todo
+Cada "?x" es UNA posición.
+
+    # 8 dígitos (típico de routers / WPS por defecto)
+    hashcat -m 22000 captura.hc22000 -a 3 ?d?d?d?d?d?d?d?d
+
+    # Palabra "Wifi" + 4 dígitos  ->  Wifi2024, Wifi0000...
+    hashcat -m 22000 captura.hc22000 -a 3 Wifi?d?d?d?d
+
+    # 1 mayús + 5 minús + 2 dígitos  ->  Abcdef12
+    hashcat -m 22000 captura.hc22000 -a 3 ?u?l?l?l?l?l?d?d
+
+  -a 3 = "attack mode 3" = ataque por máscara.
+
+Truco: muchas marcas traen claves con un formato fijo de fábrica (p. ej. 10
+hex en mayúscula). Si conoces el formato del fabricante, la máscara lo revienta.
+
+
+-------------------------------------------------------------------------------
+C) DICCIONARIO DIRIGIDO  (OSINT -> esto es lo "4WinKey inteligente")
+-------------------------------------------------------------------------------
+La gente usa datos personales: nombre, pareja, mascota, fecha de nacimiento,
+equipo de fútbol, calle... Un diccionario a medida prueba justo eso.
+
+  CUPP (Common User Passwords Profiler) — crea la lista preguntándote datos:
+    sudo apt install cupp        # o: git clone https://github.com/Mebus/cupp
+    cupp -i
+    # te pregunta nombre, apodo, pareja, hijos, mascota, fechas...
+    # y GENERA un .txt combinándolo todo con años, símbolos y leet.
+
+  CeWL — construye el diccionario leyendo la WEB del objetivo (una empresa):
+    cewl -d 2 -m 5 -w empresa.txt https://www.laempresa.com
+    # saca las palabras más usadas de su web (productos, lemas, nombres).
+
+  crunch — genera TODAS las combinaciones de un patrón/charset (ojo al tamaño):
+    crunch 8 8 -t Casa%%%% -o lista.txt     # Casa0000..Casa9999  (% = dígito)
+    crunch 8 8 0123456789 -o pins.txt       # todos los PIN de 8 dígitos
+
+  maskprocessor (mp64) — como crunch pero por máscara estilo hashcat:
+    mp64 Wifi?d?d?d?d > wifi.txt
+
+
+-------------------------------------------------------------------------------
+COMBINAR DOS DICCIONARIOS  (ataque combinador)
+-------------------------------------------------------------------------------
+Pega cada palabra de la lista 1 con cada palabra de la lista 2 (palabra+palabra):
+
+    hashcat -m 22000 captura.hc22000 -a 1 nombres.txt apellidos.txt
+    # -a 1 = combinador  ->  juanperez, juangarcia, mariaperez...
+
+
+-------------------------------------------------------------------------------
+ESTRATEGIA RECOMENDADA (de lo más rentable a lo más lento)
+-------------------------------------------------------------------------------
+  1. rockyou8.txt a secas (rápido, pilla lo obvio).
+  2. rockyou8.txt + best64.rule   (90% del valor con poco coste).
+  3. Diccionario DIRIGIDO con CUPP (si conoces al dueño: su propia red).
+  4. rockyou8.txt + rockyou-30000.rule (exhaustivo, déjalo horas).
+  5. Máscaras del patrón que sospeches (?d?d?d?d?d?d?d?d, Nombre?d?d?d?d...).
+
+Consejo: ordena y quita duplicados al fusionar listas:
+    sort -u lista1.txt lista2.txt > final.txt
+
+
+-------------------------------------------------------------------------------
+IDEA PARA SECURITY LAB STUDIO (futuro botón "Wordlist inteligente")
+-------------------------------------------------------------------------------
+Se podría añadir en la interfaz un panel donde:
+  - eliges diccionario base (rockyou) + un juego de reglas (best64 / 30000),
+  - o rellenas un patrón (máscara) con cajitas,
+  - o escribes 4 datos del objetivo (nombre, año, mascota) -> genera al estilo CUPP,
+y el motor lanza hashcat con esas opciones, explicando CADA decisión en pantalla
+y su contramedida Blue Team. Es el mismo motor de crackeo que ya tienes, solo
+cambiando los argumentos de hashcat (-r, -a 3, -a 1).
+
+
+-------------------------------------------------------------------------------
+BLUE TEAM — por qué, sabiendo esto, tu clave aguanta
+-------------------------------------------------------------------------------
+  - Longitud > reglas: 4 palabras aleatorias (ej. "caballo-grapa-batería-azul")
+    derrotan a rockyou+reglas porque NO están en ningún diccionario.
+  - Nada de datos personales (nombre, fecha, mascota) -> mata a CUPP/4WinKey.
+  - WPA3 o, mínimo, WPA2-AES con clave larga y aleatoria.
+  - Cambia la clave de fábrica del router (las máscaras de fabricante la revientan).
+  - Un gestor de contraseñas genera claves que ninguna de estas técnicas alcanza.
+
+===============================================================================

@@ -197,6 +197,7 @@ class BaseDriver:
 
     async def crack_file(self, emit: Emit, cap_path: str, wordlist: str) -> None:
         await emit(C.ev_step_status("crack", "running"))
+        wordlist = wordlist or self.wordlist or default_wordlist()
         hc = hashcat_path()
         if not hc:
             await emit(C.ev_error("hashcat no está disponible en este ejecutable.", "crack"))

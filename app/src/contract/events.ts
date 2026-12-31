@@ -69,6 +69,7 @@ export type ClientCommand =
   | { v: 1; type: 'cmd.crack'; ts: number; wordlist: string; mode: number }
   | { v: 1; type: 'cmd.pickWordlist'; ts: number }   // abre diálogo nativo para elegir diccionario
   | { v: 1; type: 'cmd.pickCapture'; ts: number }    // abre diálogo para elegir .cap/.hc22000 y crackear
+  | { v: 1; type: 'cmd.uploadCapture'; ts: number; name: string; dataB64: string; wordlist?: string } // sube un .cap/.hc22000 desde el navegador y crackea
   | { v: 1; type: 'cmd.tools'; ts: number }          // pregunta si hashcat está disponible
   | { v: 1; type: 'cmd.listIfaces'; ts: number }     // pide la lista de interfaces WiFi
   | { v: 1; type: 'cmd.stop'; ts: number }

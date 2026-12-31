@@ -2,13 +2,13 @@ import {
   Usb, Radar, Wifi, Crosshair, Zap, KeyRound, Shield, ShieldCheck,
   Eye, Terminal, Play, Square, RotateCcw, ChevronDown, Activity,
   CircleCheck, CircleAlert, CircleX, Loader, Bot, Beaker, Lock,
-  Handshake, Settings, type LucideProps,
+  Handshake, Settings, Upload, type LucideProps,
 } from 'lucide-react';
 
 const MAP = {
   Usb, Radar, Wifi, Crosshair, Zap, KeyRound, Shield, ShieldCheck,
   Eye, Terminal, Play, Square, RotateCcw, ChevronDown, Activity,
-  CircleCheck, CircleAlert, CircleX, Loader, Bot, Beaker, Lock, Handshake, Settings,
+  CircleCheck, CircleAlert, CircleX, Loader, Bot, Beaker, Lock, Handshake, Settings, Upload,
 } as const;
 
 export type IconName = keyof typeof MAP;

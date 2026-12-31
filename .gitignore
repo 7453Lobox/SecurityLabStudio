@@ -8,3 +8,4 @@ packaging/tools
 packaging/logo.ico
 
 *.tsbuildinfo
+wordlists/

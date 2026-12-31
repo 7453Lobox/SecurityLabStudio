@@ -111,12 +111,38 @@ class Session:
             await d.pick_wordlist(self.emit)
         elif t == "cmd.pickCapture":
             await self._run(lambda: d.pick_capture(self.emit))
+        elif t == "cmd.uploadCapture":
+            await self._run(lambda: self._crack_upload(d, msg))
         elif t == "cmd.tools":
             await d.tools_status(self.emit)
         elif t == "cmd.listIfaces":
             await d.list_ifaces(self.emit)
         elif t in ("cmd.stop", "cmd.reset"):
             await self.stop()
+
+    async def _crack_upload(self, d, msg: dict) -> None:
+        """Guarda un .cap/.hc22000 subido desde el navegador (base64) y lo crackea."""
+        import base64
+        import tempfile
+        name = os.path.basename(str(msg.get("name") or "captura.hc22000")) or "captura.hc22000"
+        try:
+            data = base64.b64decode(str(msg.get("dataB64") or ""))
+        except Exception:  # noqa: BLE001
+            await self.emit(C.ev_error("Archivo subido inválido.", "crack"))
+            return
+        if not data:
+            await self.emit(C.ev_error("El archivo subido está vacío.", "crack"))
+            return
+        updir = tempfile.mkdtemp(prefix="sls_up_")
+        path = os.path.join(updir, name)
+        try:
+            with open(path, "wb") as fh:
+                fh.write(data)
+        except OSError as exc:
+            await self.emit(C.ev_error(f"No se pudo guardar el archivo: {exc}", "crack"))
+            return
+        await self.emit(C.ev_log("crack", f"Archivo recibido: {name} ({len(data)} bytes)."))
+        await d.crack_file(self.emit, path, str(msg.get("wordlist") or d.wordlist or ""))
 
     async def _run(self, make_coro) -> None:
         """Lanza una accion del driver como tarea cancelable, con run.started/finished."""
