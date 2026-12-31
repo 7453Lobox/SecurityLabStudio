@@ -1,0 +1,10 @@
+node_modules
+dist
+*.log
+.build
+dist-portable
+__pycache__
+packaging/tools
+packaging/logo.ico
+
+*.tsbuildinfo

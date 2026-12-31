@@ -1,0 +1,52 @@
+===========================================================================
+ NODO LINUX DE CAPTURA — Security Lab Studio
+ Captura WiFi REAL (modo monitor + inyección) que no es posible en Windows.
+ USO ÉTICO / laboratorio aislado. Solo redes propias o con permiso escrito.
+===========================================================================
+
+IDEA
+----
+ - En WINDOWS: la app (interfaz + crackeo real con hashcat).
+ - En LINUX (Kali): este "nodo" hace la CAPTURA real (monitor/handshake/deauth).
+ - Se conectan por red: la app apunta a  ws://IP-DEL-LINUX:8765
+
+QUÉ NECESITAS EN EL LINUX
+-------------------------
+ - Kali Linux (o similar) con:  aircrack-ng  (airmon-ng, airodump-ng,
+   aireplay-ng), hashcat, y opcional hcxtools (para .cap).
+       sudo apt update && sudo apt install -y aircrack-ng hashcat hcxtools
+ - python3 (ya viene) + websockets (el script lo instala si falta).
+ - Una antena WiFi con chipset compatible (monitor + inyección).
+
+PASOS
+-----
+ 1) Copia al Linux la carpeta  motor/  de este proyecto
+    (al menos: engine.py, contract.py, drivers.py, run-node.sh, requirements.txt).
+
+ 2) En el Linux:
+       cd motor
+       chmod +x run-node.sh
+       sudo ./run-node.sh
+    Verás algo como:
+       Motor (captura real) escuchando en:  ws://192.168.1.50:8765
+    Anota esa IP.
+
+ 3) En WINDOWS, abre Security Lab Studio (acceso directo o la carpeta portable).
+
+ 4) Pulsa el botón de AJUSTES (engranaje, arriba a la derecha) y escribe:
+       ws://192.168.1.50:8765        (la IP que te dio el paso 2)
+    El indicador debe pasar a "Motor conectado".
+
+ 5) Ya puedes:
+       Escanear  ->  elegir la red de prueba  ->  Capturar handshake  ->  Crackear
+    La captura ocurre en el Linux; el crackeo puede hacerlo el Linux
+    (hashcat del sistema) o lo traes a Windows con "Abrir captura y crackear".
+
+NOTAS
+-----
+ - El motor en el nodo escucha en 0.0.0.0 (toda la red local). Úsalo solo en
+   una red de laboratorio aislada; cualquiera en esa LAN podría enviarle órdenes.
+ - Deauth tiene tope de laboratorio (5 paquetes) por defecto.
+ - Si la antena no es 'wlan0', edita el iface (de momento usa wlan0 por defecto).
+
+===========================================================================

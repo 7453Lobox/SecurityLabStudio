@@ -1,0 +1,56 @@
+===========================================================================
+ QUE FALTA EN LOS EJECUTABLES  (FASE 5 - que funcionen de verdad)
+ Proyecto: D:\Proyectos\Auditoria_Wifi
+===========================================================================
+ Hoy el portable y el Setup abren la UI + motor, pero el motor va en
+ SIMULACION. Esto es lo que falta para que los .exe hagan trabajo real.
+
+---------------------------------------------------------------------------
+ 0) ELEGIR LA RED (interactivo)  <-- lo que pediste
+---------------------------------------------------------------------------
+ - Tras escanear, la TABLA DE REDES es seleccionable: haces clic en la red
+   de prueba y sobre esa se ejecutan handshake / deauth / crackeo.
+ - Flujo por pasos: Escanear -> elegir red -> Capturar handshake -> Crackear.
+ - Se mantiene un boton "Auto" (todo seguido) como atajo.
+
+---------------------------------------------------------------------------
+ A) CRACKEO REAL dentro del .exe  (lo que SI corre en Windows)
+---------------------------------------------------------------------------
+ - Incrustar/усar hashcat (binario) y detectarlo/ejecutarlo.
+ - Incrustar hcxpcapngtool (o cap2hashcat) para convertir .cap -> .hc22000.
+ - Abrir archivo en la UI: elegir un .cap/.hc22000 para crackear.
+ - Elegir diccionario (ruta) + opcion de mascara; aviso si no hay GPU/OpenCL.
+
+---------------------------------------------------------------------------
+ B) CAPTURA REAL = NODO LINUX  (falta empaquetarlo)
+---------------------------------------------------------------------------
+ - Artefacto Linux del motor (requirements + lanzador, o AppImage) para Kali.
+ - Guia: sudo python engine.py  y apuntar la UI a ws://IP:8765
+ - Validar LinuxDriver real con antena (airmon/airodump/aireplay/hashcat).
+
+---------------------------------------------------------------------------
+ C) ROBUSTEZ DEL EJECUTABLE
+---------------------------------------------------------------------------
+ - Puertos libres automaticos si 8080/8765 estan ocupados (y abrir el
+   navegador al puerto real).
+ - Boton "Salir" que apague el motor (hoy cerrar el navegador no lo cierra).
+ - Modo sin consola (ventana/bandeja) en el portable; icono ya aplicado.
+ - Evitar doble arranque (si ya corre, abrir el navegador y no fallar).
+
+---------------------------------------------------------------------------
+ D) DISTRIBUCION
+---------------------------------------------------------------------------
+ - Nota sobre antivirus (PyInstaller onefile a veces da falso positivo).
+ - Versionado del Setup y del portable; carpeta de salida limpia.
+
+---------------------------------------------------------------------------
+ ORDEN PROPUESTO
+---------------------------------------------------------------------------
+ 1. Elegir red (interactivo) + crackeo real (hashcat + abrir archivo).
+ 2. Robustez (puertos libres + salir) -> .exe fiables.
+ 3. Nodo Linux (requiere tu Linux + antena para validar).
+
+ DECISIONES:
+ - hashcat dentro del .exe (pesa) vs aparte (ligero).
+ - Diccionario de ejemplo incluido vs lo pone el usuario.
+===========================================================================

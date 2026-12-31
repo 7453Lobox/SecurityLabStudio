@@ -1,0 +1,64 @@
+===========================================================================
+ PLAN — SECURITY LAB STUDIO  (Auditoria WiFi + Web)
+ Estilo: Compuphone Studio  ·  Uso etico / laboratorio aislado
+ Proyecto: D:\Proyectos\Auditoria_Wifi
+===========================================================================
+
+1) VISION
+   App de ESTUDIO que automatiza flujos de pentest y los EXPLICA de forma
+   grafica. Cada ataque muestra: que hace, el comando real, y COMO
+   DEFENDERSE (Blue Team). Uso estrictamente etico y en entorno controlado.
+
+2) PROBLEMA CLAVE
+   Monitor mode + inyeccion necesitan root + driver -> solo LINUX.
+   Windows/Android NO capturan nativamente.
+   => Separar: INTERFAZ (bonita, multiplataforma) + MOTOR (corre las tools).
+
+3) ARQUITECTURA
+   - Frontend: cascaron Compuphone (React + Vite + TS + Tailwind + shadcn
+     + lucide + i18n).
+   - Motor/daemon en Linux: envuelve las herramientas y emite eventos.
+   - Gateway WebSocket + run-manager + conectores (patron Compuphone).
+     Contrato JSON AGNOSTICO de lenguaje.
+   - GUI en Windows/Android apuntando a un motor Linux (VM, Raspberry Pi, PC).
+
+4) CONECTORES POR CATEGORIA (cada herramienta = un conector)
+   - WiFi:    aircrack-ng, airodump, aireplay, Kismet, hcxdumptool/hcxtools,
+              bettercap (API REST/WS), wifite2, Reaver (WPS).
+   - Crackeo: hashcat (GPU), John the Ripper, crunch, cewl.
+   - Web:     OWASP ZAP (API REST, automatizable) + boton "Abrir en Burp".
+   - Red:     nmap, masscan.
+
+5) UX "MUY CHULA"
+   - Pipeline visual en tarjetas:
+       Antena -> Monitor -> Escaneo -> Objetivo -> Handshake -> Deauth -> Crack
+   - Cada paso: estado animado + comando real + "que significa" +
+     FICHA BLUE TEAM (como defenderse).
+   - Logs parseados a tarjetas; progreso de hashcat en vivo;
+     panel Asistente lateral (tipo Manus).
+
+6) BLUE TEAM (obligatorio en cada ataque)
+   - Deauth        -> 802.11w (PMF), WIDS/WIPS, deteccion de deauth.
+   - Handshake/WPA2-> contrasenas largas, WPA3/SAE, EAP empresarial.
+   - WPS           -> desactivar WPS.
+   - Web (ZAP/Burp)-> cabeceras seguras, WAF, validacion de entrada.
+
+7) GUARDARRAILES ETICOS EN LA APP
+   - Pantalla de consentimiento + modo laboratorio.
+   - Aviso y limite de paquetes por defecto en deauth.
+
+8) FASES
+   1. Scaffold frontend (cascaron) + CONTRATO de eventos motor<->GUI. <== INICIO
+   2. Motor minimo: monitor + escaneo emitiendo eventos.
+   3. Pipeline visual + fichas Blue Team.
+   4. Handshake + deauth controlado.
+   5. Crackeo hashcat + progreso.
+   6. Empaquetar Tauri (escritorio) + Capacitor (Android).
+   7. Web (ZAP/Burp) + persistencia + informe exportable.
+
+9) DEFAULTS ASUMIDOS (corrige si quieres)
+   - Proyecto nuevo e independiente (copiando estetica Compuphone).
+   - Android = mando remoto del motor Linux.
+   - Lenguaje del motor: decision ABIERTA (contrato agnostico, no bloquea F1).
+
+===========================================================================

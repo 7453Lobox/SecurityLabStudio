@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 250 251 252;
+    --surface: 255 255 255;
+    --muted: 241 245 249;
+    --border: 229 231 235;
+    --foreground: 26 26 26;
+    --secondary: 90 98 110;
+    --primary: 0 255 0;
+    --primary-fg: 0 0 0;
+    --ink: 0 122 20;
+    --success: 0 221 0;
+    --success-fg: 0 0 0;
+    --warning: 255 165 0;
+    --warning-fg: 0 0 0;
+    --warning-ink: 154 88 0;
+    --error: 200 20 20;
+    --error-fg: 255 255 255;
+  }
+
+  .dark {
+    --background: 10 10 10;
+    --surface: 18 18 18;
+    --muted: 31 31 31;
+    --border: 38 38 38;
+    --foreground: 230 230 230;
+    --secondary: 153 153 153;
+    --primary: 0 255 65;
+    --primary-fg: 5 5 5;
+    --ink: 0 255 65;
+    --success: 0 204 51;
+    --success-fg: 5 5 5;
+    --warning: 255 190 60;
+    --warning-fg: 24 14 0;
+    --warning-ink: 255 200 87;
+    --error: 255 92 119;
+    --error-fg: 20 0 4;
+  }
+
+  * {
+    border-color: rgb(var(--border));
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
+  }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(var(--ink) / .45); }
+  70% { box-shadow: 0 0 0 8px rgb(var(--ink) / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(var(--ink) / 0); }
+}
+.animate-pulse-ring { animation: pulse-ring 1.8s infinite; }
+
+.scanline {
+  background-image: linear-gradient(rgb(var(--ink) / .08) 1px, transparent 1px);
+  background-size: 100% 3px;
+}
