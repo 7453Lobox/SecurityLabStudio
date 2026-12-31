@@ -33,7 +33,7 @@ faltan=""
 for t in airmon-ng airodump-ng aireplay-ng aircrack-ng; do
   command -v "$t" >/dev/null || faltan="$faltan $t"
 done
-[ -n "$faltan" ] && echo "[!] Faltan (instala 'aircrack-ng'):$faltan"
+if [ -n "$faltan" ]; then echo "[!] Faltan (instala 'aircrack-ng'):$faltan"; fi
 command -v hashcat >/dev/null || echo "[!] Falta 'hashcat' (apt install hashcat) para crackeo en el nodo."
 command -v hcxpcapngtool >/dev/null || echo "[i] Opcional: 'hcxtools' para convertir .cap."
 

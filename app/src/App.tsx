@@ -18,6 +18,14 @@ type Statuses = Record<StepId, StepStatus>;
 const initialStatuses = (): Statuses =>
   Object.fromEntries(PIPELINE.map((s) => [s.id, 'idle'])) as Statuses;
 
+/** Redes de ejemplo para el modo simulación (sin motor real). */
+const SIM_NETWORKS: WifiNetwork[] = [
+  { bssid: '8C:3B:AD:4F:21:0A', essid: 'MOVISTAR_210A', channel: 6, signal: -41, encryption: 'WPA2', clients: 3, wps: false },
+  { bssid: 'A4:2B:8C:77:13:5E', essid: 'Vodafone_FibraED', channel: 11, signal: -57, encryption: 'WPA2', clients: 1, wps: true },
+  { bssid: 'FC:AA:14:9C:08:B2', essid: 'CASA-FIBRA-5G', channel: 1, signal: -66, encryption: 'WPA3', clients: 0, wps: false },
+  { bssid: '00:1A:2B:AA:BB:CC', essid: 'WiFi_Invitados', channel: 3, signal: -72, encryption: 'OPEN', clients: 2, wps: false },
+];
+
 export default function App() {
   const [dark, setDark] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -101,7 +109,19 @@ export default function App() {
     timers.current = [];
   }
 
-  /** Inicia: usa el Motor real si está conectado; si no, simulación local. */
+  const online = motorStatus === 'online';
+
+  /** Programa una secuencia [msTrasElAnterior, fn] con temporizadores. */
+  function sim(seq: Array<[number, () => void]>) {
+    let t = 0;
+    for (const [ms, fn] of seq) {
+      t += ms;
+      timers.current.push(window.setTimeout(fn, t));
+    }
+  }
+  const emit = (ev: EngineEvent) => onEvent(ev);
+
+  /** Auto: pipeline completo. Motor real si hay; si no, demostración local. */
   function handleStart() {
     reset();
     if (motor.current?.online) {
@@ -111,19 +131,37 @@ export default function App() {
     runLocalSimulation();
   }
 
-  /** Simulación LOCAL (reserva): emite eventos del contrato como el motor. */
+  /** Demostración LOCAL del pipeline completo (misma pantalla, datos de ejemplo). */
   function runLocalSimulation() {
     setRunning(true);
-    let t = 0;
-    const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms) as unknown as number);
-
-    PIPELINE.forEach((step) => {
-      at((t += 500), () => onEvent({ v: 1, type: 'command.exec', ts: Date.now(), step: step.id, command: step.command }));
-      at((t += 100), () => onEvent({ v: 1, type: 'step.status', ts: Date.now(), step: step.id, status: 'running' }));
-      at((t += 300), () => onEvent({ v: 1, type: 'log.line', ts: Date.now(), step: step.id, level: 'info', text: `[${step.id}] ${step.what}` }));
-      at((t += 900), () => onEvent({ v: 1, type: 'step.status', ts: Date.now(), step: step.id, status: 'ok' }));
-    });
-    at((t += 400), () => onEvent({ v: 1, type: 'run.finished', ts: Date.now(), runId: 'sim', ok: true }));
+    const best = SIM_NETWORKS[0];
+    const seq: Array<[number, () => void]> = [
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'adapter', status: 'running' })],
+      [450, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'adapter', status: 'ok' })],
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'monitor', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'monitor', command: `airmon-ng start ${selectedIface}` })],
+      [450, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'monitor', status: 'ok' })],
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'scan', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'scan', command: `airodump-ng ${selectedIface}mon` })],
+      [800, () => emit({ v: 1, type: 'scan.update', ts: Date.now(), networks: SIM_NETWORKS })],
+      [250, () => { setSelectedBssid(best.bssid); emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'scan', status: 'ok' }); }],
+      [150, () => emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'target', level: 'info', text: `Objetivo: ${best.essid} (${best.bssid}) canal ${best.channel}.` })],
+      [120, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'target', status: 'running' })],
+      [350, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'target', status: 'ok' })],
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'handshake', status: 'running' })],
+      [250, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'deauth', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'deauth', command: `aireplay-ng --deauth 5 -a ${best.bssid} ${selectedIface}mon` })],
+      [500, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'deauth', status: 'ok', detail: 'límite 5 paquetes' })],
+      [450, () => { emit({ v: 1, type: 'handshake.captured', ts: Date.now(), bssid: best.bssid, file: 'hs-01.cap' }); emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'handshake', status: 'ok' }); }],
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'crack', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'crack', command: 'hashcat -m 22000 hs.hc22000 diccionario.txt' })],
+    ];
+    [20, 45, 68, 86, 100].forEach((p, i) =>
+      seq.push([380, () => emit({ v: 1, type: 'crack.progress', ts: Date.now(), percent: p, speed: `${120 + i * 22}.0 kH/s`, eta: p >= 100 ? '0s' : `${(5 - i) * 2}s` })]),
+    );
+    seq.push([300, () => { emit({ v: 1, type: 'crack.result', ts: Date.now(), found: true, password: 'Primavera2024' }); emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'crack', status: 'ok' }); }]);
+    seq.push([250, () => emit({ v: 1, type: 'run.finished', ts: Date.now(), runId: 'sim', ok: true })]);
+    sim(seq);
   }
 
   function stop() {
@@ -134,36 +172,80 @@ export default function App() {
     setLog((l) => [...l, '// detenido por el usuario']);
   }
 
-  const online = motorStatus === 'online';
-
-  // --- Flujo interactivo (motor): escanear -> elegir red -> handshake -> crackear
+  // --- Flujo paso a paso: escanear -> elegir red -> handshake -> crackear.
+  //     Cada botón usa el MOTOR real si está conectado; si no, su equivalente de demostración.
   function doScan() {
-    if (!online) return runLocalSimulation();
     setNetworks([]);
     setSelectedBssid(null);
     setHsReady(false);
     setCrack(null);
     setPassword(null);
-    motor.current!.send({ v: 1, type: 'cmd.scan', ts: Date.now(), iface: selectedIface });
+    if (online) {
+      motor.current!.send({ v: 1, type: 'cmd.scan', ts: Date.now(), iface: selectedIface });
+      return;
+    }
+    setRunning(true);
+    sim([
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'scan', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'scan', command: `airodump-ng ${selectedIface}mon` })],
+      [600, () => emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'scan', level: 'info', text: 'Escuchando redes cercanas…' })],
+      [800, () => emit({ v: 1, type: 'scan.update', ts: Date.now(), networks: SIM_NETWORKS })],
+      [250, () => emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'scan', level: 'info', text: `${SIM_NETWORKS.length} redes encontradas (demostración).` })],
+      [200, () => { emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'scan', status: 'ok' }); setRunning(false); }],
+    ]);
   }
 
   function selectNetwork(n: WifiNetwork) {
-    if (!online || running) return;
+    if (running) return;
     setSelectedBssid(n.bssid);
     setHsReady(false);
-    motor.current!.send({ v: 1, type: 'cmd.selectTarget', ts: Date.now(), bssid: n.bssid, channel: n.channel });
+    if (online) {
+      motor.current!.send({ v: 1, type: 'cmd.selectTarget', ts: Date.now(), bssid: n.bssid, channel: n.channel });
+      return;
+    }
+    sim([
+      [100, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'target', status: 'running' })],
+      [200, () => emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'target', level: 'info', text: `Objetivo: ${n.essid} (${n.bssid}) canal ${n.channel}.` })],
+      [250, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'target', status: 'ok' })],
+    ]);
   }
 
   function captureHandshake() {
-    if (!online) return;
-    motor.current!.send({ v: 1, type: 'cmd.captureHandshake', ts: Date.now() });
+    if (online) {
+      motor.current!.send({ v: 1, type: 'cmd.captureHandshake', ts: Date.now() });
+      return;
+    }
+    const bss = selectedBssid || SIM_NETWORKS[0].bssid;
+    setRunning(true);
+    setHsReady(false);
+    sim([
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'handshake', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'handshake', command: `airodump-ng --bssid ${bss} -w hs ${selectedIface}mon` })],
+      [400, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'deauth', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'deauth', command: `aireplay-ng --deauth 5 -a ${bss} ${selectedIface}mon` })],
+      [600, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'deauth', status: 'ok', detail: 'límite 5 paquetes' })],
+      [600, () => { emit({ v: 1, type: 'handshake.captured', ts: Date.now(), bssid: bss, file: 'hs-01.cap' }); emit({ v: 1, type: 'log.line', ts: Date.now(), step: 'handshake', level: 'info', text: 'WPA handshake capturado (demostración).' }); }],
+      [200, () => { emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'handshake', status: 'ok' }); setRunning(false); }],
+    ]);
   }
 
   function doCrack() {
-    if (!online) return;
     setCrack(null);
     setPassword(null);
-    motor.current!.send({ v: 1, type: 'cmd.crack', ts: Date.now(), wordlist: '', mode: 22000 });
+    if (online) {
+      motor.current!.send({ v: 1, type: 'cmd.crack', ts: Date.now(), wordlist: '', mode: 22000 });
+      return;
+    }
+    setRunning(true);
+    const seq: Array<[number, () => void]> = [
+      [150, () => emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'crack', status: 'running' })],
+      [100, () => emit({ v: 1, type: 'command.exec', ts: Date.now(), step: 'crack', command: 'hashcat -m 22000 hs.hc22000 diccionario.txt' })],
+    ];
+    [18, 40, 63, 85, 100].forEach((p, i) =>
+      seq.push([380, () => emit({ v: 1, type: 'crack.progress', ts: Date.now(), percent: p, speed: `${120 + i * 22}.0 kH/s`, eta: p >= 100 ? '0s' : `${(5 - i) * 2}s` })]),
+    );
+    seq.push([300, () => { emit({ v: 1, type: 'crack.result', ts: Date.now(), found: true, password: 'Primavera2024' }); emit({ v: 1, type: 'step.status', ts: Date.now(), step: 'crack', status: 'ok' }); setRunning(false); }]);
+    sim(seq);
   }
 
   function pickWordlist() {
@@ -276,9 +358,19 @@ export default function App() {
                 <div className="mb-3">
                   <h1 className="text-xl font-bold">Pipeline de auditoría WiFi</h1>
                   <p className="text-sm text-secondary">
+                    1) Escanea · 2) elige la red en la tabla · 3) captura handshake · 4) crackea. Cada paso explica el comando real y cómo defenderse.
+                  </p>
+                  <p className={cn('mt-1 flex items-center gap-1.5 text-xs font-medium',
+                    online ? 'text-ink' : motorStatus === 'connecting' ? 'text-secondary' : 'text-warning-ink')}>
+                    <span className={cn('h-2 w-2 rounded-full',
+                      online ? 'bg-ink' : motorStatus === 'connecting' ? 'bg-secondary animate-pulse' : 'bg-warning-ink')} />
                     {online
-                      ? '1) Escanea · 2) elige la red en la tabla · 3) captura handshake · 4) crackea.'
-                      : 'Cada paso explica qué hace, el comando real y cómo defenderse.'}
+                      ? (ifacesSimulated
+                          ? 'Conectado al motor · captura de demostración en este equipo + crackeo real.'
+                          : 'Conectado al motor · captura y crackeo reales.')
+                      : motorStatus === 'connecting'
+                      ? 'Buscando motor… mientras tanto puedes usar el modo demostración.'
+                      : 'Modo demostración. Conecta un motor (Windows o Kali) para captura y crackeo reales.'}
                   </p>
                 </div>
 
@@ -287,7 +379,7 @@ export default function App() {
                     <button onClick={stop} className="flex items-center gap-2 rounded-md bg-error px-4 py-2 text-sm font-semibold text-error-foreground">
                       <Icon name="Square" className="h-4 w-4" /> Detener
                     </button>
-                  ) : online ? (
+                  ) : (
                     <>
                       <label className="flex items-center gap-1.5 rounded-md border bg-surface px-2 py-1.5 text-xs">
                         <Icon name="Usb" className="h-3.5 w-3.5 text-ink" />
@@ -296,7 +388,7 @@ export default function App() {
                           value={selectedIface}
                           onChange={(e) => setSelectedIface(e.target.value)}
                           className="bg-transparent font-mono font-semibold focus:outline-none"
-                          title={ifacesSimulated ? 'Interfaces de ejemplo (en Windows no hay captura real)' : 'Interfaces WiFi detectadas'}
+                          title={online ? (ifacesSimulated ? 'Interfaces de ejemplo (este motor no captura de verdad)' : 'Interfaces WiFi detectadas') : 'Interfaces de ejemplo (modo demostración)'}
                         >
                           {ifaces.map((i) => (
                             <option key={i} value={i}>{i}</option>
@@ -324,38 +416,32 @@ export default function App() {
                         <Icon name="Play" className="h-3.5 w-3.5" /> Auto
                       </button>
                     </>
-                  ) : (
-                    <button onClick={handleStart} className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-                      <Icon name="Play" className="h-4 w-4" /> Iniciar simulación
-                    </button>
                   )}
                   <button onClick={reset} className="ml-auto rounded-md border p-2 hover:bg-muted" title="Reiniciar">
                     <Icon name="RotateCcw" className="h-4 w-4" />
                   </button>
                 </div>
 
-                {online && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-surface px-3 py-2 text-xs shadow-soft">
-                    <Icon name="KeyRound" className="h-4 w-4 text-ink" />
-                    <span className="font-semibold">Diccionario:</span>
-                    <span className="max-w-[220px] truncate font-mono text-secondary" title={wordlistName}>{wordlistName}</span>
-                    <button onClick={pickWordlist} className="rounded border px-2 py-1 font-medium hover:bg-muted">
-                      Elegir…
-                    </button>
-                    <span className="mx-1 h-4 w-px bg-border" />
-                    <button onClick={pickCapture} disabled={running} className="flex items-center gap-1 rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
-                      <Icon name="Handshake" className="h-3.5 w-3.5" /> Abrir captura y crackear…
-                    </button>
-                    <span
-                      className={cn('ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold',
-                        hashcatOk === true ? 'bg-ink/10 text-ink' : hashcatOk === false ? 'bg-error/10 text-error' : 'bg-muted text-secondary')}
-                      title="Disponibilidad de hashcat en el motor"
-                    >
-                      <span className={cn('h-1.5 w-1.5 rounded-full', hashcatOk ? 'bg-ink' : 'bg-secondary')} />
-                      hashcat {hashcatOk === true ? 'listo' : hashcatOk === false ? 'no incluido' : '…'}
-                    </span>
-                  </div>
-                )}
+                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-surface px-3 py-2 text-xs shadow-soft">
+                  <Icon name="KeyRound" className="h-4 w-4 text-ink" />
+                  <span className="font-semibold">Diccionario:</span>
+                  <span className="max-w-[220px] truncate font-mono text-secondary" title={wordlistName}>{wordlistName}</span>
+                  <button onClick={pickWordlist} disabled={!online} title={online ? 'Elegir diccionario' : 'Requiere un motor conectado'} className="rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
+                    Elegir…
+                  </button>
+                  <span className="mx-1 h-4 w-px bg-border" />
+                  <button onClick={pickCapture} disabled={!online || running} title={online ? 'Abrir un .cap/.hc22000 y crackear' : 'Requiere un motor conectado'} className="flex items-center gap-1 rounded border px-2 py-1 font-medium hover:bg-muted disabled:opacity-40">
+                    <Icon name="Handshake" className="h-3.5 w-3.5" /> Abrir captura y crackear…
+                  </button>
+                  <span
+                    className={cn('ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold',
+                      !online ? 'bg-muted text-secondary' : hashcatOk === true ? 'bg-ink/10 text-ink' : hashcatOk === false ? 'bg-error/10 text-error' : 'bg-muted text-secondary')}
+                    title="Disponibilidad de hashcat en el motor"
+                  >
+                    <span className={cn('h-1.5 w-1.5 rounded-full', online && hashcatOk ? 'bg-ink' : 'bg-secondary')} />
+                    hashcat {!online ? 'sin motor' : hashcatOk === true ? 'listo' : hashcatOk === false ? 'no incluido' : '…'}
+                  </span>
+                </div>
 
                 <div className="mb-5 h-2 overflow-hidden rounded-full bg-muted">
                   <div className="h-full bg-primary transition-all" style={{ width: `${progress}%` }} />
@@ -369,7 +455,7 @@ export default function App() {
                         <NetworksTable
                           networks={networks}
                           selectedBssid={selectedBssid}
-                          selectable={online && !running}
+                          selectable={!running}
                           onSelect={selectNetwork}
                         />
                       )}
@@ -391,7 +477,7 @@ export default function App() {
             </div>
             <div className="scanline flex-1 overflow-y-auto bg-background p-3 font-mono text-xs leading-relaxed">
               {log.length === 0 ? (
-                <p className="text-secondary">Pulsa “Iniciar simulación” para ver el flujo en vivo…</p>
+                <p className="text-secondary">Pulsa “Escanear” o “Auto” para ver el flujo en vivo…</p>
               ) : (
                 log.map((line, i) => (
                   <p key={i} className={cn(line.startsWith('$') ? 'text-ink' : line.startsWith('//') ? 'text-warning-ink' : 'text-foreground/80')}>
