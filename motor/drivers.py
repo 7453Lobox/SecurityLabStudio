@@ -568,17 +568,29 @@ class LinuxDriver(BaseDriver):
             await emit(C.ev_step_status("handshake", "warn"))
 
     async def _has_handshake(self, cap_file: str, bssid: str) -> bool:
+        """Comprueba si el .cap ya tiene handshake, SIN colgarse: aircrack-ng
+        pregunta por teclado la red a atacar; le damos stdin vacío (DEVNULL) para
+        que no espere, y un tope de tiempo. Lee la tabla que imprime antes."""
         if not os.path.exists(cap_file):
             return False
+        proc = None
         try:
             proc = await asyncio.create_subprocess_shell(
                 f"aircrack-ng {cap_file}",
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            out, _ = await proc.communicate()
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
             text = out.decode(errors="replace")
-            return "1 handshake" in text or "(1 handshake)" in text
-        except OSError:
+        except (OSError, asyncio.TimeoutError):
+            if proc is not None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
             return False
+        # "WPA (1 handshake)", "1 handshake", "2 handshakes"... pero NO "0 handshake".
+        m = re.search(r"(\d+)\s+handshake", text)
+        return bool(m and int(m.group(1)) > 0)
 
     async def crack(self, emit: Emit, wordlist: str, mode: int) -> None:
         """Reutiliza crack_file (hashcat incrustado, convierte .cap, corre desde su carpeta)."""
