@@ -445,16 +445,38 @@ class LinuxDriver(BaseDriver):
     async def start_monitor(self, emit: Emit) -> bool:
         await emit(C.ev_step_status("monitor", "running"))
         await self._sh(emit, "monitor", "airmon-ng check kill")
-        rc, out = await self._sh(emit, "monitor", f"airmon-ng start {self.iface}")
-        m = re.search(r"(monitor mode (?:vif )?enabled (?:for [^ ]+ )?on \[?\w+\]?(\w+mon|\w+))", out)
-        if "mon" in out:
-            found = re.search(r"(\w+mon)\b", out)
-            self.mon = found.group(1) if found else f"{self.iface}mon"
-        else:
-            self.mon = f"{self.iface}mon"
+        await self._sh(emit, "monitor", f"airmon-ng start {self.iface}")
+        # Detecta la interfaz que REALMENTE quedó en modo monitor. Algunos chips
+        # (p.ej. MT7601U) NO crean 'wlan0mon': dejan la propia 'wlan0' en monitor.
+        self.mon = await self._find_monitor_iface() or f"{self.iface}mon"
         await emit(C.ev_log("monitor", f"Interfaz monitor: {self.mon}"))
         await emit(C.ev_step_status("monitor", "ok"))
         return True
+
+    async def _find_monitor_iface(self) -> str | None:
+        """Lee 'iw dev' y devuelve la interfaz en modo monitor (prioriza la que
+        contiene el nombre base de la antena, p.ej. wlan0mon o wlan0)."""
+        try:
+            proc = await asyncio.create_subprocess_shell(
+                "iw dev", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            out, _ = await proc.communicate()
+        except OSError:
+            return None
+        cur: str | None = None
+        monitors: list[str] = []
+        for line in out.decode(errors="replace").splitlines():
+            s = line.strip()
+            if s.startswith("Interface "):
+                cur = s.split(None, 1)[1].strip()
+            elif s == "type monitor" and cur:
+                monitors.append(cur)
+        if not monitors:
+            return None
+        base = self.iface.replace("mon", "")
+        for m in monitors:
+            if base in m:
+                return m
+        return monitors[0]
 
     async def scan(self, emit: Emit, seconds: int = SCAN_SECONDS) -> None:
         await emit(C.ev_step_status("scan", "running"))
